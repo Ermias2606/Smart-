@@ -1,0 +1,6 @@
+{
+  "name": "Siinqee Bank - Smart Cash Position System",
+  "description": "Enterprise Multi-Vault Cash Position, Teller & ATM Denomination Clearing, Handover Slips with Digital Signature Capture, and GL Reconciliation Suite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,49 @@
+{
+  "id": "/",
+  "name": "Siinqee Bank - Smart Cash Position System",
+  "short_name": "SiinqeeCash",
+  "description": "Enterprise Multi-Vault Cash Position, Teller & ATM Denomination Clearing, Handover Slips with Digital Signature Capture, and GL Reconciliation Suite.",
+  "theme_color": "#0f172a",
+  "background_color": "#0f172a",
+  "display": "standalone",
+  "orientation": "any",
+  "start_url": "/",
+  "scope": "/",
+  "categories": ["finance", "business", "productivity"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Grand Total Consolidated",
+      "short_name": "Grand Total",
+      "description": "View overall bank cash position and GL reconciliation",
+      "url": "/#view-home",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Teller Transactions",
+      "short_name": "Tellers",
+      "description": "Record teller advances and closing returns",
+      "url": "/#view-teller",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192" }]
+    }
+  ]
+}
