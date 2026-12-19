@@ -192,9 +192,10 @@
     height: auto !important;
   }
 
-  /* CS-4, Grand Sheet, Handover, and Reports print container adjustments */
+  /* CS-4, Grand Sheet, Handover, Advance, and Reports print container adjustments */
   #daily-teller-report-sheet,
   #cash-handover-sheet,
+  #cash-advance-sheet,
   #cs4-vault-sheet,
   #home-grand-sheet {
     box-shadow: none !important;

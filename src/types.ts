@@ -54,6 +54,9 @@ export interface TellerRecord {
   tellerSignature?: string;
   scsoSignature?: string;
   signedAt?: string;
+  advanceTellerSignature?: string;
+  advanceScsoSignature?: string;
+  advanceDeliveredAt?: string;
 }
 
 export interface BranchConfig {

@@ -18,6 +18,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { BranchConfigModal } from './components/BranchConfigModal';
 import { DailyTellerReportModal } from './components/DailyTellerReportModal';
 import { CashHandoverModal } from './components/CashHandoverModal';
+import { CashAdvanceDeliveryModal } from './components/CashAdvanceDeliveryModal';
 import { BundleCalculatorModal } from './components/BundleCalculatorModal';
 import { TellerDenomModal } from './components/TellerDenomModal';
 import { SupervisorAuthModal } from './components/SupervisorAuthModal';
@@ -306,6 +307,8 @@ export default function App() {
   const [showDailyReportModal, setShowDailyReportModal] = useState(false);
   const [showHandoverModal, setShowHandoverModal] = useState(false);
   const [selectedHandoverTellerIdx, setSelectedHandoverTellerIdx] = useState(0);
+  const [showAdvanceModal, setShowAdvanceModal] = useState(false);
+  const [selectedAdvanceTellerIdx, setSelectedAdvanceTellerIdx] = useState(0);
   const [showBundleCalcModal, setShowBundleCalcModal] = useState(false);
   const [showTellerDenomModal, setShowTellerDenomModal] = useState(false);
   const [selectedDenomTellerIdx, setSelectedDenomTellerIdx] = useState(0);
@@ -911,6 +914,19 @@ export default function App() {
       t.scsoSignature = scsoSig;
       t.signedAt = new Date().toLocaleString();
       addAuditLog(`TELLER:${t.id}:SIG`, 'SIGN_HANDOVER', 0, 1);
+      return { ...prev, [currentDate]: day };
+    });
+  };
+
+  const handleUpdateAdvanceSignatures = (index: number, tellerSig: string, scsoSig: string) => {
+    setDb((prev) => {
+      const day = deepClone(prev[currentDate]);
+      const t = day.tellers[index];
+      if (!t) return prev;
+      t.advanceTellerSignature = tellerSig;
+      t.advanceScsoSignature = scsoSig;
+      t.advanceDeliveredAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      addAuditLog(`TELLER:${t.id}:ADV_SIG`, 'SIGN_ADVANCE_DELIVERY', 0, t.advance);
       return { ...prev, [currentDate]: day };
     });
   };
@@ -1999,6 +2015,17 @@ export default function App() {
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
+                    onClick={() => {
+                      setSelectedAdvanceTellerIdx(0);
+                      setShowAdvanceModal(true);
+                    }}
+                    className="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow flex items-center gap-1.5 cursor-pointer"
+                    title="Open Vault-to-Teller Cash Advance Delivery Form (CS-4 Annex I)"
+                  >
+                    <FileText className="w-4 h-4 text-emerald-200" />
+                    <span>Advance Delivery Form</span>
+                  </button>
+                  <button
                     onClick={() => setShowDailyReportModal(true)}
                     className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-bold shadow flex items-center gap-1.5 cursor-pointer"
                   >
@@ -2217,6 +2244,16 @@ export default function App() {
                                 title="Exact Denomination Breakdown"
                               >
                                 🧮 Denoms
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setSelectedAdvanceTellerIdx(idx);
+                                  setShowAdvanceModal(true);
+                                }}
+                                className="px-2 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-[11px] font-bold cursor-pointer"
+                                title="Open Cash Advance Delivery Form (CS-4 Annex I)"
+                              >
+                                💵 Advance
                               </button>
                               <button
                                 onClick={() => {
@@ -2636,6 +2673,17 @@ export default function App() {
           config={config}
           onUpdateSignatures={handleUpdateSignatures}
           onClose={() => setShowHandoverModal(false)}
+        />
+      )}
+
+      {showAdvanceModal && currentDayData.tellers[selectedAdvanceTellerIdx] && (
+        <CashAdvanceDeliveryModal
+          teller={currentDayData.tellers[selectedAdvanceTellerIdx]}
+          tellerIndex={selectedAdvanceTellerIdx}
+          date={currentDate}
+          config={config}
+          onUpdateSignatures={handleUpdateAdvanceSignatures}
+          onClose={() => setShowAdvanceModal(false)}
         />
       )}
 
