@@ -3,7 +3,7 @@ import { TellerRecord, BranchConfig, DENOMINATIONS } from '../types';
 import { formatETB, round2 } from '../utils/formatters';
 import { gregorianToEthiopian } from '../utils/ethiopianDate';
 import { SignaturePad } from './SignaturePad';
-import { Printer, X, Check, Save } from 'lucide-react';
+import { Printer, X, Check, Save, FileSpreadsheet, ShieldCheck } from 'lucide-react';
 
 interface CashHandoverModalProps {
   teller: TellerRecord;
@@ -61,229 +61,273 @@ export const CashHandoverModal: React.FC<CashHandoverModalProps> = ({
   };
 
   const handlePrint = () => {
-    // Ensure signatures are saved to state before printing
     onUpdateSignatures(tellerIndex, tellerSignature, scsoSignature);
     window.print();
   };
 
+  const handleExportCSV = () => {
+    const csvRows = [
+      `"SIINQEE BANK (S.C) - TELLER CASH HANDOVER TO VAULT FORM (CS-4 ANNEX II)"`,
+      `"Branch:","${config.branchName} (${config.branchCode})"`,
+      `"Terminal:","${teller.id} - ${teller.name} (${teller.type})"`,
+      `"Vault:","${(teller.vault || 'conv').toUpperCase()}"`,
+      `"Date:","${date} (${ethDate})"`,
+      '',
+      `"Opening Advance (From Vault)",${adv}`,
+      `"Customer Cash Deposits (+)",${dep}`,
+      `"Customer Cash Withdrawals (-)",${wdr}`,
+      `"Expected Closing Cash",${exp}`,
+      `"Handover Cash Returned (To Vault)",${tin}`,
+      `"Till Variance (Over/Short)",${variance}`,
+      '',
+      `"DENOMINATION BREAKDOWN (CLOSING RETURN)"`,
+      `"Denomination (ETB)","Bundles (1000s)","Bricks (100s)","Loose (Pcs)","1. Bundle/Reserve (ETB)","2. Loose/Petty (ETB)","Total (ETB)"`,
+      ...denomRows.map(
+        ({ d, bun, brk, lse, bunAmt, petAmt, rowTot }) =>
+          `"ETB ${d.l}",${bun},${brk},${lse},${bunAmt},${petAmt},${rowTot}`
+      ),
+      `"TOTAL COUNTED HANDOVER","","","",${totalBunAmt},${totalPetAmt},${totalHandoverCalculated}`,
+    ];
+
+    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.setAttribute('download', `Siinqee_Handover_${teller.id}_${date}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   return (
-    <div className="fixed inset-0 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center z-50 p-2 md:p-6 overflow-y-auto">
-      <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[96vh] flex flex-col overflow-hidden border border-slate-200 print:shadow-none print:max-h-none print:w-full print:border-none print:m-0">
+    <div className="printable-modal-backdrop fixed inset-0 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center z-50 p-2 md:p-6 overflow-y-auto">
+      <div className="printable-modal-card bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[96vh] flex flex-col overflow-hidden border border-slate-300">
         {/* Modal Toolbar - Hidden during print */}
-        <div className="flex justify-between items-center px-6 py-3 border-b border-slate-200 bg-slate-50 no-print">
+        <div className="flex flex-wrap justify-between items-center px-6 py-3 border-b border-slate-200 bg-slate-50 no-print gap-3">
           <div className="flex items-center gap-2">
             <span className="text-xl">🤝</span>
             <div>
               <h3 className="font-bold text-slate-800 text-sm">
-                Cash Handover to Vault Form &amp; Digital Signature Capture
+                Cash Handover to Vault Form &amp; Digital Signatures
               </h3>
               <p className="text-[11px] text-slate-500">
-                Official closing turn-in form with exact denomination verification &amp; dual sign-off
+                Official Form CS-4 Annex II with exact denomination verification &amp; dual sign-off
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <button
+              onClick={handleExportCSV}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs shadow transition cursor-pointer"
+              title="Download Handover Data as CSV"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
+            <button
               onClick={handleSaveSignatures}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow transition cursor-pointer"
             >
               {isSaved ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
-              <span>{isSaved ? 'Saved!' : 'Save Signatures'}</span>
+              <span>{isSaved ? 'Signatures Saved!' : 'Save Signatures'}</span>
             </button>
             <button
               onClick={handlePrint}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs shadow transition cursor-pointer"
-              title="Print or Save as PDF"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-black text-amber-400 font-bold text-xs shadow transition cursor-pointer"
+              title="Print or Export as PDF"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print / Export PDF</span>
+              <span>Print / Save PDF</span>
             </button>
             <button
               onClick={onClose}
-              className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+              className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition cursor-pointer ml-1"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Printable Handover Document Body */}
-        <div className="p-6 md:p-8 overflow-y-auto flex-1 font-sans text-slate-800 print:p-0 print:overflow-visible" id="cash-handover-sheet">
-          {/* Header with Bank Logo */}
-          <div className="flex justify-between items-start border-b-2 border-slate-900 pb-3 mb-4">
-            <div className="flex items-center gap-3.5">
-              {config.logoUrl ? (
-                <img
-                  src={config.logoUrl}
-                  alt="Bank Logo"
-                  className="max-h-16 max-w-[130px] object-contain"
-                />
-              ) : (
-                <div className="w-12 h-12 rounded-xl bg-slate-900 flex items-center justify-center text-amber-500 font-black text-xl shadow">
-                  S
-                </div>
-              )}
-              <div>
-                <h1 className="text-lg font-black tracking-tight text-slate-900 uppercase">
-                  Siinqee Bank (S.C)
-                </h1>
-                <h2 className="text-xs font-bold text-amber-700 uppercase tracking-wider">
-                  Teller Cash Handover to Vault Form (Form CS-4 Annex II)
-                </h2>
-                <div className="text-[11px] text-slate-600 font-medium">
-                  Branch: <strong className="text-slate-900">{config.branchName}</strong> ({config.branchCode}) | District: <strong>{config.district}</strong>
+        {/* Printable Document Body */}
+        <div id="cash-handover-sheet" className="printable-document p-6 md:p-8 overflow-y-auto flex-1 font-sans text-slate-900">
+          {/* Header with Bank Logo and Official Voucher Badge */}
+          <div className="border-b-2 border-slate-900 pb-3 mb-4">
+            <div className="flex justify-between items-start gap-3">
+              <div className="flex items-center gap-4">
+                {config.logoUrl ? (
+                  <img
+                    src={config.logoUrl}
+                    alt="Bank Logo"
+                    className="max-h-16 max-w-[150px] object-contain"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-xl bg-slate-950 flex items-center justify-center text-amber-500 font-black text-2xl shadow">
+                    S
+                  </div>
+                )}
+                <div>
+                  <h1 className="text-lg md:text-xl font-black tracking-tight text-slate-950 uppercase leading-none">
+                    SIINQEE BANK (S.C) / BAANKII SIINQEE
+                  </h1>
+                  <h2 className="text-xs font-black text-amber-800 uppercase tracking-wider mt-1">
+                    Teller Cash Handover to Vault Form (Form CS-4 Annex II)
+                  </h2>
+                  <div className="text-[11px] text-slate-700 font-semibold mt-0.5">
+                    Branch: <strong className="text-slate-950">{config.branchName}</strong> (Code: {config.branchCode}) | District: <strong>{config.district}</strong>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="text-right text-xs">
-              <div className="font-bold text-slate-800">
-                Date: <span className="font-mono">{date}</span>
-              </div>
-              <div className="font-semibold text-amber-700 text-[11px]">
-                {ethDate}
-              </div>
-              <div className="text-[10px] text-slate-500 mt-1">
-                Receipt No: HOV-{teller.id}-{date.replace(/-/g, '')}
+              {/* Official Stamp & Document Control Reference Box */}
+              <div className="border border-slate-900 rounded p-2 text-right text-[11px] bg-slate-50 min-w-[210px]">
+                <div className="font-bold text-slate-900">
+                  Date (G.C): <span className="font-mono">{date}</span>
+                </div>
+                <div className="font-bold text-amber-900 text-[10px]">
+                  Date (E.C): {ethDate}
+                </div>
+                <div className="text-[9px] text-slate-500 font-mono mt-0.5 border-t border-slate-200 pt-0.5">
+                  Receipt No: HOV-{teller.id}-{date.replace(/-/g, '')}
+                </div>
               </div>
             </div>
           </div>
 
           {/* Terminal & Custodian Metadata Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-300 rounded-lg p-3 mb-4 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-50 border border-slate-400 rounded p-2.5 mb-4 text-xs avoid-break">
             <div>
-              <span className="text-[10px] font-bold text-slate-500 uppercase block">Terminal ID</span>
-              <span className="font-black text-slate-900 text-sm font-mono">{teller.id}</span>
-              <span className={`ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                teller.type === 'ATM' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'
-              }`}>
-                {teller.type}
-              </span>
+              <span className="text-[9px] font-bold text-slate-600 uppercase block">Terminal &amp; Type</span>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="font-black text-slate-950 text-sm font-mono">{teller.id}</span>
+                <span className="px-1.5 py-0.2 rounded border border-slate-400 text-[9px] font-bold uppercase bg-white">
+                  {teller.type}
+                </span>
+              </div>
             </div>
             <div>
-              <span className="text-[10px] font-bold text-slate-500 uppercase block">Custodian / Operator</span>
-              <span className="font-bold text-slate-900 text-xs">{teller.name}</span>
+              <span className="text-[9px] font-bold text-slate-600 uppercase block">Custodian / Operator</span>
+              <span className="font-bold text-slate-950 text-xs block mt-0.5">{teller.name}</span>
             </div>
             <div>
-              <span className="text-[10px] font-bold text-slate-500 uppercase block">Receiving Vault</span>
-              <span className="font-black text-xs uppercase text-slate-800">
+              <span className="text-[9px] font-bold text-slate-600 uppercase block">Receiving Vault</span>
+              <span className="font-black text-xs uppercase text-slate-900 block mt-0.5">
                 {teller.vault === 'ihsan' ? 'Ihsan Islamic Vault ☪️' : 'Conventional Vault 💰'}
               </span>
             </div>
             <div>
-              <span className="text-[10px] font-bold text-slate-500 uppercase block">Verification Status</span>
-              <span className={`font-bold text-xs ${teller.syncedToVault ? 'text-emerald-700' : 'text-amber-700'}`}>
-                {teller.syncedToVault ? '✓ Synced to Vault Sheet' : teller.verified ? '✓ Verified by Custodian' : '⏳ Pending Sign-Off'}
+              <span className="text-[9px] font-bold text-slate-600 uppercase block">Verification Status</span>
+              <span className="font-bold text-xs text-emerald-800 block mt-0.5 flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 inline" />
+                {teller.syncedToVault ? 'Synced & Verified' : teller.verified ? 'Verified by Custodian' : 'Pending Sign-Off'}
               </span>
             </div>
           </div>
 
           {/* Financial Reconciliation Summary */}
-          <div className="border border-slate-300 rounded-lg overflow-hidden mb-4 text-xs">
-            <div className="bg-slate-900 text-white font-bold px-3 py-1.5 text-xs">
-              Till Balance &amp; Reconciliation Statement (ETB)
+          <div className="border border-slate-900 rounded overflow-hidden mb-4 text-xs avoid-break">
+            <div className="bg-slate-900 text-white font-bold px-3 py-1.5 text-[11px] uppercase tracking-wide">
+              Till Balance &amp; Physical Turn-in Statement (ETB)
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-6 divide-x divide-y sm:divide-y-0 divide-slate-200 text-center">
-              <div className="p-2.5 bg-amber-50/50">
-                <div className="text-[10px] font-bold text-slate-500 uppercase">1. Opening Advance</div>
-                <div className="font-mono font-bold text-slate-900 mt-1">{formatETB(adv)}</div>
+            <div className="grid grid-cols-2 sm:grid-cols-6 divide-x divide-y sm:divide-y-0 divide-slate-300 text-center">
+              <div className="p-2 bg-amber-50/50">
+                <div className="text-[9px] font-bold text-slate-600 uppercase">1. Opening Advance</div>
+                <div className="font-mono font-bold text-slate-950 mt-0.5">{formatETB(adv)}</div>
               </div>
-              <div className="p-2.5 bg-emerald-50/50">
-                <div className="text-[10px] font-bold text-emerald-700 uppercase">2. Customer In (+)</div>
-                <div className="font-mono font-bold text-emerald-800 mt-1">+{formatETB(dep)}</div>
+              <div className="p-2 bg-emerald-50/50">
+                <div className="text-[9px] font-bold text-emerald-800 uppercase">2. Customer In (+)</div>
+                <div className="font-mono font-bold text-emerald-900 mt-0.5">+{formatETB(dep)}</div>
               </div>
-              <div className="p-2.5 bg-red-50/50">
-                <div className="text-[10px] font-bold text-red-700 uppercase">3. Customer Out (-)</div>
-                <div className="font-mono font-bold text-red-800 mt-1">-{formatETB(wdr)}</div>
+              <div className="p-2 bg-red-50/50">
+                <div className="text-[9px] font-bold text-red-800 uppercase">3. Customer Out (-)</div>
+                <div className="font-mono font-bold text-red-900 mt-0.5">-{formatETB(wdr)}</div>
               </div>
-              <div className="p-2.5 bg-slate-50">
-                <div className="text-[10px] font-bold text-slate-600 uppercase">Expected Balance</div>
-                <div className="font-mono font-black text-slate-900 mt-1">{formatETB(exp)}</div>
+              <div className="p-2 bg-slate-50">
+                <div className="text-[9px] font-bold text-slate-700 uppercase">Expected Closing</div>
+                <div className="font-mono font-black text-slate-950 mt-0.5">{formatETB(exp)}</div>
               </div>
-              <div className="p-2.5 bg-blue-50/60">
-                <div className="text-[10px] font-bold text-blue-800 uppercase">Handover Cash Returned</div>
-                <div className="font-mono font-black text-blue-800 mt-1">{formatETB(tin)}</div>
+              <div className="p-2 bg-blue-50/60">
+                <div className="text-[9px] font-bold text-blue-900 uppercase">Turn-In Handover</div>
+                <div className="font-mono font-black text-blue-950 mt-0.5">{formatETB(tin)}</div>
               </div>
-              <div className={`p-2.5 ${Math.abs(variance) > 0.01 ? 'bg-red-50' : 'bg-emerald-50'}`}>
-                <div className={`text-[10px] font-bold uppercase ${Math.abs(variance) > 0.01 ? 'text-red-700' : 'text-emerald-700'}`}>
+              <div className={`p-2 ${Math.abs(variance) > 0.01 ? 'bg-red-50' : 'bg-emerald-50'}`}>
+                <div className={`text-[9px] font-bold uppercase ${Math.abs(variance) > 0.01 ? 'text-red-900' : 'text-emerald-900'}`}>
                   Till Variance
                 </div>
-                <div className={`font-mono font-black mt-1 ${Math.abs(variance) > 0.01 ? 'text-red-700' : 'text-emerald-700'}`}>
+                <div className={`font-mono font-black mt-0.5 ${Math.abs(variance) > 0.01 ? 'text-red-800' : 'text-emerald-800'}`}>
                   {variance > 0 ? `+${formatETB(variance)}` : formatETB(variance)}
                 </div>
               </div>
             </div>
             {teller.notes && (
-              <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-600 font-medium">
-                <strong>Handover Notes / Discrepancy Reason:</strong> {teller.notes}
+              <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-300 text-[10.5px] text-slate-700 font-medium">
+                <strong>Handover Notes / Discrepancy Remarks:</strong> {teller.notes}
               </div>
             )}
           </div>
 
           {/* Exact Denomination Breakdown Table */}
-          <div className="mb-5">
-            <div className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex justify-between items-center">
-              <span>Exact Physical Denomination Returned to Vault:</span>
-              <span className="text-[11px] text-slate-500 font-mono">
-                Total Denomination Count: <strong>{formatETB(totalHandoverCalculated)} ETB</strong>
+          <div className="mb-4">
+            <div className="text-xs font-bold text-slate-900 uppercase tracking-wide mb-1.5 flex justify-between items-center">
+              <span>Exact Physical Denominations Counted for Vault Acceptance:</span>
+              <span className="text-[11px] text-slate-600 font-mono">
+                Total Physical Handover: <strong className="text-slate-950">{formatETB(totalHandoverCalculated)} ETB</strong>
               </span>
             </div>
 
-            <div className="border border-slate-300 rounded-lg overflow-hidden">
-              <table className="w-full text-[10px] text-right border-collapse">
+            <div className="border border-slate-900 rounded overflow-hidden">
+              <table className="w-full text-[10.5px] text-right border-collapse">
                 <thead>
-                  <tr className="bg-slate-800 text-white font-bold">
-                    <th className="p-1.5 text-left font-bold border-r border-slate-700">Denomination (ETB)</th>
-                    <th className="p-1.5 font-bold border-r border-slate-700">Bundles (1,000s)</th>
-                    <th className="p-1.5 font-bold border-r border-slate-700">Bricks (100s)</th>
-                    <th className="p-1.5 font-bold border-r border-slate-700">Loose (Pcs)</th>
-                    <th className="p-1.5 font-bold border-r border-slate-700 text-blue-300">1. Bundle / Reserve (ETB)</th>
-                    <th className="p-1.5 font-bold border-r border-slate-700 text-emerald-300">2. Loose &amp; Petty (ETB)</th>
-                    <th className="p-1.5 font-bold text-amber-300">Total Returned (ETB)</th>
+                  <tr className="bg-slate-900 text-white font-bold border-b border-slate-900 text-[10px] uppercase">
+                    <th className="p-1.5 text-left border-r border-slate-700">Denomination (ETB)</th>
+                    <th className="p-1.5 border-r border-slate-700 text-center">Bundles (1000s)</th>
+                    <th className="p-1.5 border-r border-slate-700 text-center">Bricks (100s)</th>
+                    <th className="p-1.5 border-r border-slate-700 text-center">Loose (Pcs)</th>
+                    <th className="p-1.5 border-r border-slate-700 text-blue-300">1. Bundle / Reserve (ETB)</th>
+                    <th className="p-1.5 border-r border-slate-700 text-emerald-300">2. Loose &amp; Petty (ETB)</th>
+                    <th className="p-1.5 text-amber-300">Total Returned (ETB)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 font-mono">
+                <tbody className="divide-y divide-slate-300 font-mono">
                   {denomRows.map(({ d, bun, brk, lse, bunAmt, petAmt, rowTot }) => (
                     <tr key={d.id} className={rowTot > 0 ? 'bg-amber-50/20' : 'bg-white'}>
-                      <td className="p-1.5 text-left font-sans font-bold text-slate-900 border-r border-slate-200">
+                      <td className="p-1.5 text-left font-sans font-bold text-slate-950 border-r border-slate-300">
                         ETB {d.l}
                       </td>
-                      <td className="p-1.5 border-r border-slate-200">{bun || '-'}</td>
-                      <td className="p-1.5 border-r border-slate-200">{brk || '-'}</td>
-                      <td className="p-1.5 border-r border-slate-200">{lse || '-'}</td>
-                      <td className="p-1.5 border-r border-slate-200 text-blue-800 font-semibold">
+                      <td className="p-1.5 border-r border-slate-300 text-center">{bun || '-'}</td>
+                      <td className="p-1.5 border-r border-slate-300 text-center">{brk || '-'}</td>
+                      <td className="p-1.5 border-r border-slate-300 text-center">{lse || '-'}</td>
+                      <td className="p-1.5 border-r border-slate-300 text-blue-900 font-bold">
                         {bunAmt > 0 ? formatETB(bunAmt) : '-'}
                       </td>
-                      <td className="p-1.5 border-r border-slate-200 text-emerald-800 font-semibold">
+                      <td className="p-1.5 border-r border-slate-300 text-emerald-900 font-bold">
                         {petAmt > 0 ? formatETB(petAmt) : '-'}
                       </td>
-                      <td className="p-1.5 font-bold text-slate-900">
+                      <td className="p-1.5 font-black text-slate-950">
                         {rowTot > 0 ? formatETB(rowTot) : '-'}
                       </td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="bg-slate-900 text-white font-bold font-mono">
+                  <tr className="bg-slate-900 text-white font-bold font-mono border-t-2 border-slate-900">
                     <td className="p-2 text-left font-sans font-bold" colSpan={4}>
                       TOTAL COUNTED HANDOVER (ETB)
                     </td>
-                    <td className="p-2 text-right text-blue-300">{formatETB(totalBunAmt)}</td>
-                    <td className="p-2 text-right text-emerald-300">{formatETB(totalPetAmt)}</td>
-                    <td className="p-2 text-right text-amber-400 font-bold">{formatETB(totalHandoverCalculated)}</td>
+                    <td className="p-2 text-right text-blue-300 border-r border-slate-700">{formatETB(totalBunAmt)}</td>
+                    <td className="p-2 text-right text-emerald-300 border-r border-slate-700">{formatETB(totalPetAmt)}</td>
+                    <td className="p-2 text-right text-amber-300 font-black">{formatETB(totalHandoverCalculated)}</td>
                   </tr>
                 </tfoot>
               </table>
             </div>
           </div>
 
-          {/* DUAL DIGITAL SIGNATURE CAPTURE PADS */}
-          <div className="mb-4">
-            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2">
-              Dual Custody Handover Authentication &amp; Digital Signatures:
+          {/* DUAL DIGITAL SIGNATURE CAPTURE & OFFICIAL CUSTODY SIGN-OFF */}
+          <div className="mb-4 avoid-break">
+            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wide mb-2">
+              Dual Control Custody Acceptance &amp; Signatures:
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Teller / Operator Signature */}
+              {/* Teller Signature Pad */}
               <SignaturePad
                 label="Surrendering Teller / Operator Signature"
                 signatoryTitle={teller.type === 'ATM' ? 'ATM Terminal Custodian' : 'Paying / Receiving Teller'}
@@ -292,7 +336,7 @@ export const CashHandoverModal: React.FC<CashHandoverModalProps> = ({
                 onSave={(sig) => setTellerSignature(sig)}
               />
 
-              {/* SCSO-CASH / Vault Custodian Signature */}
+              {/* SCSO-CASH / Vault Custodian Signature Pad */}
               <SignaturePad
                 label="Receiving Vault Custodian / SCSO-CASH Signature"
                 signatoryTitle="SCSO-CASH (Sr. Customer Service Officer - Cash)"
@@ -304,11 +348,11 @@ export const CashHandoverModal: React.FC<CashHandoverModalProps> = ({
           </div>
 
           {/* Legal / Audit Declaration Footer */}
-          <div className="p-2.5 rounded bg-slate-50 border border-slate-200 text-[10px] text-slate-500 leading-relaxed">
-            <strong>Custody &amp; Handover Declaration:</strong> The undersigned teller hereby confirms the physical surrender of the exact cash currency and denominations detailed above to the Vault Custodian. The receiving Senior Customer Service Officer (SCSO-CASH) / Chief Cashier confirms the physical count and acceptance into the branch safe/vault under dual control regulations.
+          <div className="p-2.5 rounded bg-slate-50 border border-slate-300 text-[9.5px] text-slate-600 leading-relaxed avoid-break">
+            <strong>Dual Custody Declaration:</strong> The undersigned teller hereby confirms the physical surrender of the exact currency and denominations detailed above to the Vault Custodian. The receiving Senior Customer Service Officer (SCSO-CASH) / Chief Cashier confirms the physical verification, counting, and receipt into the branch vault under dual control regulations of Siinqee Bank (S.C).
           </div>
 
-          <div className="text-center text-[10px] text-slate-400 mt-4 pt-2 border-t border-slate-100">
+          <div className="text-center text-[10px] text-slate-500 mt-4 pt-2 border-t border-slate-200 avoid-break">
             Siinqee Bank (S.C) Enterprise Suite v8.2 · Handover Form CS-4 Annex II · © Ermi - All Rights Reserved
           </div>
         </div>

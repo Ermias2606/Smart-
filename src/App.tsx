@@ -26,6 +26,7 @@ import { FXRatesModal } from './components/FXRatesModal';
 import { DiscrepancyMemoModal } from './components/DiscrepancyMemoModal';
 import { EvacuationOrderModal } from './components/EvacuationOrderModal';
 import { UnfitScheduleModal } from './components/UnfitScheduleModal';
+import { LoginLandingModal } from './components/LoginLandingModal';
 
 // Icons
 import {
@@ -49,10 +50,14 @@ import {
   AlertTriangle,
   CheckCircle2,
   FileText,
+  FileSpreadsheet,
   Search,
   Filter,
   ArrowRight,
   Menu,
+  X,
+  LogOut,
+  Sparkles,
 } from 'lucide-react';
 
 import { Chart as ChartJS, registerables } from 'chart.js';
@@ -70,7 +75,7 @@ const DEFAULT_CONFIG: BranchConfig = {
   scsoName: 'Ayantu Tolosa (SCSO-CASH)',
   managerName: 'Senaida Berhanu',
   managerPin: '1234',
-  logoUrl: '',
+  logoUrl: '/src/assets/images/siinqee_gold_emblem_1797709928640.jpg',
 };
 
 const DEFAULT_FX_RATES: Record<string, FXRate> = {
@@ -238,8 +243,16 @@ function createBlankDay(): DayData {
 
 export default function App() {
   const [showLanding, setShowLanding] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [currentView, setCurrentView] = useState<'home' | 'conv' | 'ihsan' | 'teller' | 'unfit' | 'fx' | 'audit' | 'history'>('home');
+  const [currentOperator, setCurrentOperator] = useState<{ role: string; name: string }>(() => {
+    try {
+      const saved = localStorage.getItem('siinqee_active_operator');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return { role: 'Branch Manager', name: 'Gemechu Tadesse' };
+  });
 
   // Today Date
   const [currentDate, setCurrentDate] = useState<string>(() => {
@@ -938,6 +951,96 @@ export default function App() {
     });
   };
 
+  const handleExportVaultCSV = (vaultKey: 'conv' | 'ihsan') => {
+    const v = currentDayData[vaultKey];
+    const ethDateStr = gregorianToEthiopian(currentDate);
+    const csvLines = [
+      `"SIINQEE BANK (S.C) - ${vaultKey.toUpperCase()} VAULT RECONCILIATION SHEET (FORM CS-4)"`,
+      `"Branch:","${config.branchName} (${config.branchCode})"`,
+      `"District:","${config.district}"`,
+      `"Date:","${currentDate} (${ethDateStr})"`,
+      '',
+      `"Denomination (ETB)","Previous (Opening)","Withdrawal (To Teller)","Loading (From Teller)","Balance"`,
+      '"1. BUNDLE / RESERVE CASH"',
+      ...DENOMINATIONS.map((d) => {
+        const r = v.bun[d.id] || { p: 0, w: 0, l: 0, b: 0 };
+        return `"ETB ${d.l}",${r.p},${r.w},${r.l},${r.b}`;
+      }),
+      `"SUBTOTAL BUNDLES",${v.bun_totals?.p || 0},${v.bun_totals?.w || 0},${v.bun_totals?.l || 0},${v.bun_totals?.b || 0}`,
+      '',
+      '"2. LOOSE & PETTY CASH"',
+      ...DENOMINATIONS.map((d) => {
+        const r = v.pet[d.id] || { p: 0, w: 0, l: 0, b: 0 };
+        return `"ETB ${d.l}",${r.p},${r.w},${r.l},${r.b}`;
+      }),
+      `"SUBTOTAL LOOSE",${v.pet_totals?.p || 0},${v.pet_totals?.w || 0},${v.pet_totals?.l || 0},${v.pet_totals?.b || 0}`,
+      '',
+      `"GRAND TOTAL VAULT COUNT",${v.totals?.p || 0},${v.totals?.w || 0},${v.totals?.l || 0},${v.totals?.b || 0}`,
+    ];
+
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.setAttribute('download', `Siinqee_${vaultKey.toUpperCase()}_CS4_${currentDate}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleExportConsolidatedCSV = () => {
+    const ethDateStr = gregorianToEthiopian(currentDate);
+    const csvLines = [
+      `"SIINQEE BANK (S.C) / BAANKII SIINQEE - CONSOLIDATED GRAND TOTAL CASH POSITION & GL RECONCILIATION"`,
+      `"Branch:","${config.branchName} (${config.branchCode})"`,
+      `"District:","${config.district}"`,
+      `"Date:","${currentDate} (${ethDateStr})"`,
+      `"Approved Vault Limit:","ETB ${formatETB(config.insuranceLimit)}"`,
+      '',
+      `"Denomination (ETB)","Previous (Opening)","Withdrawal (To Teller)","Loading (From Teller)","Balance (Reserve+Ret)"`,
+      '"1. BUNDLE / RESERVE CASH"',
+      ...DENOMINATIONS.map((d) => {
+        const p = (convSynced.bun[d.id]?.p || 0) + (ihsanSynced.bun[d.id]?.p || 0);
+        const w = (convSynced.bun[d.id]?.w || 0) + (ihsanSynced.bun[d.id]?.w || 0);
+        const l = (convSynced.bun[d.id]?.l || 0) + (ihsanSynced.bun[d.id]?.l || 0);
+        const b = (convSynced.bun[d.id]?.b || 0) + (ihsanSynced.bun[d.id]?.b || 0);
+        return `"ETB ${d.l}",${p},${w},${l},${b}`;
+      }),
+      `"SUBTOTAL BUNDLES",${(convSynced.bun_totals?.p || 0) + (ihsanSynced.bun_totals?.p || 0)},${(convSynced.bun_totals?.w || 0) + (ihsanSynced.bun_totals?.w || 0)},${(convSynced.bun_totals?.l || 0) + (ihsanSynced.bun_totals?.l || 0)},${(convSynced.bun_totals?.b || 0) + (ihsanSynced.bun_totals?.b || 0)}`,
+      '',
+      '"2. LOOSE & PETTY CASH"',
+      ...DENOMINATIONS.map((d) => {
+        const p = (convSynced.pet[d.id]?.p || 0) + (ihsanSynced.pet[d.id]?.p || 0);
+        const w = (convSynced.pet[d.id]?.w || 0) + (ihsanSynced.pet[d.id]?.w || 0);
+        const l = (convSynced.pet[d.id]?.l || 0) + (ihsanSynced.pet[d.id]?.l || 0);
+        const b = (convSynced.pet[d.id]?.b || 0) + (ihsanSynced.pet[d.id]?.b || 0);
+        return `"ETB ${d.l}",${p},${w},${l},${b}`;
+      }),
+      `"SUBTOTAL LOOSE",${(convSynced.pet_totals?.p || 0) + (ihsanSynced.pet_totals?.p || 0)},${(convSynced.pet_totals?.w || 0) + (ihsanSynced.pet_totals?.w || 0)},${(convSynced.pet_totals?.l || 0) + (ihsanSynced.pet_totals?.l || 0)},${(convSynced.pet_totals?.b || 0) + (ihsanSynced.pet_totals?.b || 0)}`,
+      '',
+      `"GRAND TOTAL PHYSICAL VAULT COUNT",${prevOpeningConsolidated},${(convSynced.totals?.w || 0) + (ihsanSynced.totals?.w || 0)},${(convSynced.totals?.l || 0) + (ihsanSynced.totals?.l || 0)},${grandVaultTotalETB}`,
+      '',
+      '"GENERAL LEDGER (GL) RECONCILIATION"',
+      `"Previous Opening Balance",${prevOpeningConsolidated}`,
+      `"(+) Teller Cash Deposits (Customer In)",${tellerTotalDeposits}`,
+      `"(-) Teller Cash Withdrawals (Customer Out)",${tellerTotalWithdrawals}`,
+      `"(=) Net Teller Cash Flow",${netTellerCashFlow}`,
+      `"(+) Additional Debit Manual Vouchers",${currentDayData.gl?.debit || 0}`,
+      `"(-) Additional Credit Manual Vouchers",${currentDayData.gl?.credit || 0}`,
+      `"(=) GL Expected Closing Balance",${glClosingBalance}`,
+      `"Physical Vault Count (Verified)",${grandVaultTotalETB}`,
+      `"Variance (Over/Short)",${glDiscrepancyVariance}`,
+      `"Pending Unreturned Till Cash",${pendingTillCash}`
+    ];
+
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.setAttribute('download', `Siinqee_Consolidated_GrandTotal_${currentDate}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   // Lock / Unlock day
   const handleLockDay = () => {
     if (currentDayData.locked) {
@@ -1009,68 +1112,71 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-full bg-slate-100 overflow-hidden font-sans text-slate-800">
-      {/* 1. ANIMATED HERO LANDING OVERLAY */}
+      {/* 1. ANIMATED EXECUTIVE LOGIN & LANDING PORTAL */}
       {showLanding && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950 p-6 animate-fadeIn">
-          <div className="bg-slate-900/80 backdrop-blur-xl border border-slate-700/60 rounded-3xl p-8 md:p-12 max-w-xl w-full text-center shadow-2xl text-white">
-            <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-amber-600 to-amber-400 mx-auto flex items-center justify-center text-slate-950 font-black text-4xl shadow-xl shadow-amber-500/20 mb-4">
-              S
-            </div>
-            <h1 className="text-3xl md:text-4xl font-black tracking-tight text-amber-500 uppercase">
-              Siinqee Bank
-            </h1>
-            <h2 className="text-sm md:text-base font-bold text-slate-300 uppercase tracking-widest mt-1 mb-4">
-              Smart Cash Position System (Enterprise Suite v8.2)
-            </h2>
-            <p className="text-xs md:text-sm text-slate-400 leading-relaxed mb-6">
-              Multi-Vault Conventional &amp; Ihsan Clearing, Teller Advances &amp; Customer Flow, Exact Denomination Routing, Dual Digital Signature Handover, and General Ledger (GL) Reconciliation.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3 justify-center items-center">
-              <button
-                onClick={() => setShowLanding(false)}
-                className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black text-sm shadow-lg shadow-amber-500/30 transition transform hover:-translate-y-0.5 cursor-pointer flex items-center justify-center gap-2"
-              >
-                <span>Launch Vault Station</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-              <PWAInstallButton className="w-full sm:w-auto" />
-            </div>
-            <div className="mt-8 text-[11px] text-slate-500 font-medium">
-              Offline PWA Standalone Enabled · © Ermi - All Rights Reserved
-            </div>
-          </div>
-        </div>
+        <LoginLandingModal
+          config={config}
+          currentDate={currentDate}
+          currentOperator={currentOperator}
+          onEnter={(role, name) => {
+            setCurrentOperator({ role, name });
+            setShowLanding(false);
+            try {
+              localStorage.setItem('siinqee_active_operator', JSON.stringify({ role, name }));
+            } catch {}
+          }}
+        />
       )}
 
-      {/* 2. SIDEBAR NAVIGATION */}
+      {/* Mobile Drawer Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-40 sm:hidden transition-opacity"
+        />
+      )}
+
+      {/* 2. SIDEBAR NAVIGATION (Desktop persistent, Mobile off-canvas drawer) */}
       <aside
-        className={`bg-slate-950 text-slate-300 flex flex-col shrink-0 transition-all duration-300 z-30 shadow-xl ${
-          sidebarCollapsed ? 'w-20' : 'w-64'
-        } no-print`}
+        className={`bg-slate-950 text-slate-300 flex flex-col shrink-0 transition-all duration-300 z-50 shadow-2xl
+          fixed inset-y-0 left-0 sm:static sm:z-30
+          ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full sm:translate-x-0'}
+          ${sidebarCollapsed ? 'sm:w-20' : 'sm:w-64'} w-72 sm:w-auto no-print`}
       >
         <div className="flex items-center justify-between p-4 border-b border-slate-800">
-          {!sidebarCollapsed && (
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              {config.logoUrl ? (
-                <img src={config.logoUrl} alt="Logo" className="h-8 max-w-[90px] object-contain rounded" />
-              ) : (
-                <div className="w-7 h-7 rounded bg-amber-500 flex items-center justify-center font-black text-slate-950 text-xs">
-                  S
-                </div>
-              )}
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <div className="w-8 h-8 rounded-lg overflow-hidden border border-amber-500/50 bg-slate-900 shrink-0">
+              <img
+                src="/src/assets/images/siinqee_gold_emblem_1797709928640.jpg"
+                alt="Emblem"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            {(!sidebarCollapsed || mobileMenuOpen) && (
               <div className="truncate">
-                <span className="font-black text-amber-500 text-sm tracking-wide block truncate">SIINQEE BANK</span>
+                <span className="font-black text-amber-400 text-sm tracking-wide block truncate">SIINQEE BANK</span>
                 <span className="text-[10px] text-slate-400 font-bold block truncate">Smart Cash Position</span>
               </div>
-            </div>
-          )}
-          <button
-            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
-            title="Toggle Sidebar"
-          >
-            <Menu className="w-4 h-4" />
-          </button>
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            {/* Desktop collapse toggle */}
+            <button
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              className="hidden sm:block p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+              title="Toggle Sidebar"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            {/* Mobile close button */}
+            <button
+              onClick={() => setMobileMenuOpen(false)}
+              className="sm:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+              title="Close Menu"
+            >
+              <X className="w-5 h-5 text-amber-400" />
+            </button>
+          </div>
         </div>
 
         <nav className="flex-1 overflow-y-auto p-2.5 space-y-1">
@@ -1089,7 +1195,10 @@ export default function App() {
             return (
               <button
                 key={item.id}
-                onClick={() => setCurrentView(item.id as any)}
+                onClick={() => {
+                  setCurrentView(item.id as any);
+                  setMobileMenuOpen(false);
+                }}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                   isActive
                     ? 'bg-amber-500/20 text-amber-400 border-l-4 border-amber-500'
@@ -1098,7 +1207,7 @@ export default function App() {
                 title={item.label}
               >
                 <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-400'}`} />
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                {(!sidebarCollapsed || mobileMenuOpen) && <span className="truncate">{item.label}</span>}
               </button>
             );
           })}
@@ -1106,34 +1215,37 @@ export default function App() {
 
         {/* Sidebar Footer Controls */}
         <div className="p-3 border-t border-slate-800 space-y-2">
-          {!sidebarCollapsed && (
+          {(!sidebarCollapsed || mobileMenuOpen) && (
             <div className="mb-2">
               <PWAInstallButton className="w-full justify-center" />
             </div>
           )}
           <button
-            onClick={() => setShowConfigModal(true)}
-            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-850 text-slate-300 hover:text-white text-xs font-semibold transition"
+            onClick={() => {
+              setShowConfigModal(true);
+              setMobileMenuOpen(false);
+            }}
+            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-850 text-slate-300 hover:text-white text-xs font-semibold transition cursor-pointer"
             title="Branch Profile & Logo Settings"
           >
             <Settings className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-            {!sidebarCollapsed && <span className="truncate">Branch Profile &amp; Logo</span>}
+            {(!sidebarCollapsed || mobileMenuOpen) && <span className="truncate">Branch Profile &amp; Logo</span>}
           </button>
           <button
             onClick={exportBackupJSON}
-            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-850 text-slate-300 hover:text-white text-xs font-semibold transition"
+            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-850 text-slate-300 hover:text-white text-xs font-semibold transition cursor-pointer"
             title="Download JSON Backup"
           >
             <Download className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-            {!sidebarCollapsed && <span className="truncate">Backup (JSON)</span>}
+            {(!sidebarCollapsed || mobileMenuOpen) && <span className="truncate">Backup (JSON)</span>}
           </button>
           <label className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-850 text-slate-300 hover:text-white text-xs font-semibold transition cursor-pointer">
             <Upload className="w-3.5 h-3.5 shrink-0 text-blue-400" />
-            {!sidebarCollapsed && <span className="truncate">Restore Data</span>}
+            {(!sidebarCollapsed || mobileMenuOpen) && <span className="truncate">Restore Data</span>}
             <input type="file" accept=".json" onChange={importBackupJSON} className="hidden" />
           </label>
 
-          {!sidebarCollapsed && (
+          {(!sidebarCollapsed || mobileMenuOpen) && (
             <div className="text-[10px] text-slate-500 text-center pt-1 border-t border-slate-900">
               Enterprise Suite v8.2 PWA
             </div>
@@ -1142,26 +1254,42 @@ export default function App() {
       </aside>
 
       {/* 3. MAIN WORKSPACE */}
-      <main className="flex-1 flex flex-col overflow-y-auto bg-slate-100">
+      <main className="flex-1 flex flex-col overflow-y-auto bg-slate-100 pb-16 sm:pb-0">
         {/* Global Dashboard Top Bar */}
-        <header className="bg-white border-b border-slate-200 px-6 py-3 flex flex-wrap justify-between items-center gap-3 shrink-0 shadow-xs no-print">
-          <div className="flex items-center gap-3">
-            {config.logoUrl && (
-              <img src={config.logoUrl} alt="Logo" className="h-9 max-w-[120px] object-contain rounded" />
-            )}
-            <div>
-              <h2 className="text-base font-black text-slate-900 leading-tight">
+        <header className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2.5 sm:py-3 flex justify-between items-center gap-3 shrink-0 shadow-2xs no-print">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            {/* Mobile Hamburger Menu Trigger */}
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="sm:hidden p-2 rounded-lg text-slate-700 hover:bg-slate-100 transition border border-slate-200 cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
+              title="Open Navigation Menu"
+            >
+              <Menu className="w-5 h-5 text-amber-600" />
+            </button>
+
+            <div className="w-8 h-8 rounded-lg overflow-hidden border border-amber-400/50 bg-slate-900 shrink-0 hidden xs:block">
+              <img
+                src="/src/assets/images/siinqee_gold_emblem_1797709928640.jpg"
+                alt="Logo"
+                className="w-full h-full object-cover"
+              />
+            </div>
+
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-black text-slate-900 leading-tight truncate">
                 {config.branchName}
               </h2>
-              <div className="text-[11px] text-slate-500 font-medium">
-                Branch Code: <strong className="text-slate-800">{config.branchCode}</strong> | District: <strong className="text-slate-800">{config.district}</strong>
+              <div className="text-[10px] sm:text-[11px] text-slate-500 font-medium truncate">
+                Code: <strong className="text-slate-800">{config.branchCode}</strong> &bull; District: <strong className="text-slate-800">{config.district}</strong>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <OfflineIndicator />
-            <div className="flex items-center bg-slate-100 rounded-lg p-1 border border-slate-300">
+
+            {/* Date Pill (Desktop) */}
+            <div className="hidden md:flex items-center bg-slate-100 rounded-lg p-1 border border-slate-300">
               <input
                 type="date"
                 value={currentDate}
@@ -1172,7 +1300,23 @@ export default function App() {
                 {gregorianToEthiopian(currentDate)}
               </span>
             </div>
-            <PWAInstallButton />
+
+            {/* Operator Duty Badge & Gateway Return Button */}
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-300/80 text-xs">
+              <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <div className="hidden lg:block text-left leading-tight">
+                <span className="font-bold text-slate-900 block truncate max-w-[130px]">{currentOperator.name}</span>
+                <span className="text-[10px] text-amber-800 font-semibold block truncate max-w-[130px]">{currentOperator.role.split('/')[0]}</span>
+              </div>
+              <button
+                onClick={() => setShowLanding(true)}
+                className="p-1 rounded-md hover:bg-amber-200/60 text-amber-900 transition cursor-pointer flex items-center gap-1"
+                title="Switch Duty / Return to Gateway Portal"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline text-[10px] font-bold">Portal</span>
+              </button>
+            </div>
           </div>
         </header>
 
@@ -1230,13 +1374,20 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <button
                     onClick={verifyAndSyncAllVaultsToGrand}
                     className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow flex items-center gap-1.5 cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Verify &amp; Sync All Vaults</span>
+                  </button>
+                  <button
+                    onClick={handleExportConsolidatedCSV}
+                    className="px-3 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold shadow flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>Export CSV</span>
                   </button>
                   <button
                     onClick={() => window.print()}
@@ -1330,30 +1481,41 @@ export default function App() {
               </div>
 
               {/* Grand Total Consolidated CS-4 Sheet & GL Reconciliation */}
-              <div className="bg-white rounded-xl p-6 md:p-8 shadow-sm border border-slate-300 max-w-5xl mx-auto" id="home-grand-sheet">
-                <div className="flex justify-between items-start border-b-2 border-slate-900 pb-3 mb-4">
-                  <div className="flex items-center gap-3">
+              <div className="bg-white rounded-xl p-6 md:p-8 shadow-sm border border-slate-300 max-w-5xl mx-auto printable-document" id="home-grand-sheet">
+                <div className="flex flex-col sm:flex-row justify-between items-start border-b-2 border-slate-900 pb-4 mb-4 gap-4">
+                  <div className="flex items-center gap-3.5">
                     {config.logoUrl ? (
-                      <img src={config.logoUrl} alt="Logo" className="max-h-14 max-w-[120px] object-contain" />
+                      <img src={config.logoUrl} alt="Logo" className="max-h-16 max-w-[130px] object-contain" />
                     ) : (
-                      <div className="w-12 h-12 rounded bg-slate-900 flex items-center justify-center text-amber-500 font-black text-xl">S</div>
+                      <div className="w-14 h-14 rounded-lg bg-slate-900 flex items-center justify-center text-amber-500 font-black text-2xl shadow-sm border border-amber-500/30">
+                        S
+                      </div>
                     )}
                     <div>
-                      <h1 className="text-lg font-black text-slate-900 uppercase">Siinqee Bank (S.C)</h1>
-                      <h2 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                        Consolidated Grand Total Cash Position (Verified Conventional + Ihsan)
+                      <h1 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                        Siinqee Bank (S.C) / Baankii Siinqee
+                      </h1>
+                      <h2 className="text-xs font-bold text-slate-700 uppercase tracking-wider mt-0.5">
+                        Consolidated Grand Total Cash Position &amp; GL Reconciliation
                       </h2>
+                      <div className="text-[11px] text-slate-500 font-medium mt-0.5">
+                        Branch: <strong className="text-slate-800">{config.branchName}</strong> ({config.branchCode}) &bull; District: <strong className="text-slate-800">{config.district}</strong>
+                      </div>
                     </div>
                   </div>
-                  <div className="text-right text-xs">
-                    <div className="font-bold">Date: <span className="font-mono">{currentDate}</span></div>
-                    <div className="text-slate-500 text-[11px] font-semibold">{gregorianToEthiopian(currentDate)}</div>
+                  <div className="border border-slate-900 rounded p-2.5 text-right text-[11px] bg-slate-50 min-w-[220px] shadow-2xs">
+                    <div className="font-mono font-bold text-slate-900 text-xs">DOC REF: SB-HQ/GL-REC-2026</div>
+                    <div className="text-slate-800 font-bold mt-0.5">Date: <span className="font-mono">{currentDate}</span></div>
+                    <div className="text-slate-600 font-medium">{gregorianToEthiopian(currentDate)}</div>
+                    <div className="text-[10px] text-slate-500 mt-0.5">
+                      Vault Limit: <strong className="text-slate-800">ETB {formatETB(config.insuranceLimit)}</strong>
+                    </div>
                   </div>
                 </div>
 
                 {/* Consolidated Denomination Table */}
-                <div className="border border-slate-900 rounded overflow-hidden text-xs mb-6">
-                  <table className="w-full text-right border-collapse">
+                <div className="border border-slate-900 rounded overflow-x-auto text-xs mb-6 shadow-2xs">
+                  <table className="w-full min-w-[540px] text-right border-collapse">
                     <thead>
                       <tr className="bg-slate-100 text-slate-900 font-bold border-b border-slate-900 text-[11px]">
                         <th className="p-2 text-left border-r border-slate-400">Denom (ETB)</th>
@@ -1429,19 +1591,30 @@ export default function App() {
                 </div>
 
                 {/* GL Reconciliation Box */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4 border-t border-slate-200">
-                  <div className="flex flex-col justify-between space-y-12 py-2">
-                    <div className="text-center">
-                      <div className="border-t border-slate-900 pt-1 font-bold text-xs">{config.managerName}</div>
-                      <div className="text-[10px] text-slate-500 uppercase">Branch Manager / Operations Supervisor</div>
+                <div className="avoid-break grid grid-cols-1 md:grid-cols-2 gap-8 pt-6 border-t-2 border-slate-900 mt-6">
+                  <div className="flex flex-col justify-between space-y-6 py-2">
+                    <div className="space-y-1.5 border border-slate-200 rounded-lg p-3 bg-slate-50/70">
+                      <h5 className="text-xs font-black uppercase text-slate-900 tracking-wider">
+                        Joint Custody Certification &amp; GL Declaration
+                      </h5>
+                      <p className="text-[11px] text-slate-600 leading-normal">
+                        We, the undersigned dual vault custodians, hereby certify that the physical cash count was conducted in presence of both parties, accurately reconciled with core banking GL balances, and certified free of unrecorded variances.
+                      </p>
                     </div>
-                    <div className="text-center">
-                      <div className="border-t border-slate-900 pt-1 font-bold text-xs">{config.scsoName || config.cashierName}</div>
-                      <div className="text-[10px] text-slate-500 uppercase">SCSO-CASH / Chief Vault Custodian</div>
+
+                    <div className="space-y-6 pt-2">
+                      <div className="text-center">
+                        <div className="border-t border-slate-900 pt-1 font-bold text-xs">{config.managerName}</div>
+                        <div className="text-[10px] text-slate-500 uppercase">Branch Manager / Operations Supervisor</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="border-t border-slate-900 pt-1 font-bold text-xs">{config.scsoName || config.cashierName}</div>
+                        <div className="text-[10px] text-slate-500 uppercase">SCSO-CASH / Chief Vault Custodian</div>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="border-2 border-slate-900 rounded-xl p-4 bg-amber-50/30 text-xs">
+                  <div className="border-2 border-slate-900 rounded-xl p-4 bg-amber-50/30 text-xs shadow-2xs">
                     <h4 className="font-bold text-slate-900 uppercase text-center border-b border-slate-300 pb-2 mb-3">
                       General Ledger (GL) Cash Reconciliation
                     </h4>
@@ -1527,7 +1700,7 @@ export default function App() {
                       {Math.abs(glDiscrepancyVariance) > 0.01 && (
                         <button
                           onClick={() => setShowDiscrepancyModal(true)}
-                          className="w-full mt-2 py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 shadow"
+                          className="w-full mt-2 py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 shadow no-print"
                         >
                           <AlertTriangle className="w-3.5 h-3.5" />
                           <span>Generate Cash Over/Short Slip</span>
@@ -1535,6 +1708,13 @@ export default function App() {
                       )}
                     </div>
                   </div>
+                </div>
+
+                {/* Printable Document Footer Notice */}
+                <div className="avoid-break mt-6 pt-3 border-t border-slate-300 flex justify-between items-center text-[10px] text-slate-500 font-medium">
+                  <span>FORM CS-GL-CONSOLIDATED &bull; DUAL CUSTODY VAULT CLEARING</span>
+                  <span className="font-semibold text-slate-700">&copy; Ermi - All Rights Reserved</span>
+                  <span>CONFIDENTIAL INTERNAL RECORD</span>
                 </div>
               </div>
             </div>
@@ -1584,6 +1764,13 @@ export default function App() {
                     <span>✓ Verify &amp; Sync to Grand Total</span>
                   </button>
                   <button
+                    onClick={() => handleExportVaultCSV(currentView as 'conv' | 'ihsan')}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold shadow flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>Export CSV</span>
+                  </button>
+                  <button
                     onClick={() => window.print()}
                     className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold shadow flex items-center gap-1.5 cursor-pointer"
                   >
@@ -1601,33 +1788,51 @@ export default function App() {
               </div>
 
               {/* Printable Form CS-4 Sheet */}
-              <div className="bg-white rounded-xl p-6 md:p-8 shadow-sm border border-slate-300 max-w-5xl mx-auto" id="cs4-vault-sheet">
-                <div className="flex justify-between items-start border-b-2 border-slate-900 pb-3 mb-4">
-                  <div className="flex items-center gap-3">
+              <div className="bg-white rounded-xl p-6 md:p-8 shadow-sm border border-slate-300 max-w-5xl mx-auto printable-document" id="cs4-vault-sheet">
+                <div className="flex flex-col sm:flex-row justify-between items-start border-b-2 border-slate-900 pb-4 mb-4 gap-4">
+                  <div className="flex items-center gap-3.5">
                     {config.logoUrl ? (
-                      <img src={config.logoUrl} alt="Logo" className="max-h-14 max-w-[120px] object-contain" />
+                      <img src={config.logoUrl} alt="Logo" className="max-h-16 max-w-[130px] object-contain" />
                     ) : (
-                      <div className="w-12 h-12 rounded bg-slate-900 flex items-center justify-center text-amber-500 font-black text-xl">S</div>
+                      <div className="w-14 h-14 rounded-lg bg-slate-900 flex items-center justify-center text-amber-500 font-black text-2xl shadow-sm border border-amber-500/30">
+                        S
+                      </div>
                     )}
                     <div>
-                      <h1 className="text-lg font-black text-slate-900 uppercase">Siinqee Bank (S.C)</h1>
-                      <h2 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                      <h1 className="text-xl font-black text-slate-900 uppercase tracking-tight">
+                        Siinqee Bank (S.C) / Baankii Siinqee
+                      </h1>
+                      <h2 className="text-xs font-bold text-slate-700 uppercase tracking-wider mt-0.5">
                         Daily Vault Reconciliation Sheet (Form CS-4)
                       </h2>
-                      <div className={`text-xs font-black uppercase ${currentView === 'conv' ? 'text-amber-700' : 'text-emerald-700'}`}>
-                        {currentView === 'conv' ? 'CONVENTIONAL VAULT' : 'IHSAN ISLAMIC VAULT'}
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
+                          currentView === 'conv' ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                        }`}>
+                          {currentView === 'conv' ? 'Conventional Vault' : 'Ihsan Islamic Vault (Sharia)'}
+                        </span>
+                        <span className="text-[11px] text-slate-500 font-medium">
+                          Branch: <strong className="text-slate-800">{config.branchName}</strong> ({config.branchCode}) &bull; District: <strong className="text-slate-800">{config.district}</strong>
+                        </span>
                       </div>
                     </div>
                   </div>
-                  <div className="text-right text-xs">
-                    <div className="font-bold">Date: <span className="font-mono">{currentDate}</span></div>
-                    <div className="text-slate-500 text-[11px] font-semibold">{gregorianToEthiopian(currentDate)}</div>
+                  <div className="border border-slate-900 rounded p-2.5 text-right text-[11px] bg-slate-50 min-w-[220px] shadow-2xs">
+                    <div className="font-mono font-bold text-slate-900 text-xs">FORM CS-4 (REV. 2026)</div>
+                    <div className="text-slate-800 font-bold mt-0.5">Date: <span className="font-mono">{currentDate}</span></div>
+                    <div className="text-slate-600 font-medium">{gregorianToEthiopian(currentDate)}</div>
+                    <div className="text-[10px] font-bold mt-0.5">
+                      Status:{' '}
+                      <span className={currentDayData.vaultMeta[currentView].syncedToGrand ? 'text-emerald-700' : 'text-amber-700'}>
+                        {currentDayData.vaultMeta[currentView].syncedToGrand ? 'VERIFIED & CONSOLIDATED' : 'DRAFT / IN-VAULT'}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
                 {/* CS-4 Table */}
-                <div className="border border-slate-900 rounded overflow-hidden text-xs mb-6">
-                  <table className="w-full text-right border-collapse">
+                <div className="border border-slate-900 rounded overflow-x-auto text-xs mb-6 shadow-2xs">
+                  <table className="w-full min-w-[540px] text-right border-collapse">
                     <thead>
                       <tr className="bg-slate-100 text-slate-900 font-bold border-b border-slate-900 text-[11px]">
                         <th className="p-2 text-left border-r border-slate-400">Denomination (ETB)</th>
@@ -1751,21 +1956,30 @@ export default function App() {
                 </div>
 
                 {/* Footer Sign-off and Digital QR */}
-                <div className="flex justify-between items-end pt-8 border-t border-slate-200">
+                <div className="avoid-break flex justify-between items-end pt-8 border-t-2 border-slate-900 mt-6 gap-4">
                   <div className="w-1/3 text-center">
                     <div className="border-t border-slate-900 pt-1 font-bold text-xs">{config.managerName}</div>
                     <div className="text-[10px] text-slate-500 uppercase">Branch Manager / Operations Supervisor</div>
                   </div>
 
-                  <div className="text-center">
+                  <div className="text-center px-2">
                     <div ref={cs4QrRef} className="flex justify-center" />
-                    <div className="text-[9px] text-slate-500 mt-1">Digital Verification Hash</div>
+                    <div className="text-[9px] text-slate-500 mt-1 font-mono">
+                      HASH: {currentDate}-{currentView.toUpperCase()}-VAULT-OK
+                    </div>
                   </div>
 
                   <div className="w-1/3 text-center">
                     <div className="border-t border-slate-900 pt-1 font-bold text-xs">{config.scsoName || config.cashierName}</div>
                     <div className="text-[10px] text-slate-500 uppercase">SCSO-CASH / Chief Vault Custodian</div>
                   </div>
+                </div>
+
+                {/* Printable Document Footer Notice */}
+                <div className="avoid-break mt-6 pt-3 border-t border-slate-300 flex justify-between items-center text-[10px] text-slate-500 font-medium">
+                  <span>FORM CS-4 VAULT RECONCILIATION &bull; DUAL KEY DIGITAL VAULT AUDIT</span>
+                  <span className="font-semibold text-slate-700">&copy; Ermi - All Rights Reserved</span>
+                  <span>CONFIDENTIAL INTERNAL RECORD</span>
                 </div>
               </div>
             </div>
@@ -1878,7 +2092,7 @@ export default function App() {
 
               {/* Tellers Table */}
               <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-xs">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full min-w-[720px] text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-900 text-white text-[11px] font-bold">
                       <th className="p-3 border-r border-slate-800">Terminal &amp; Custodian</th>
@@ -2077,7 +2291,7 @@ export default function App() {
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-xs">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full min-w-[680px] text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-900 text-white text-[11px]">
                       <th className="p-3">Denomination</th>
@@ -2165,7 +2379,7 @@ export default function App() {
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-xs">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full min-w-[680px] text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-900 text-white text-[11px]">
                       <th className="p-3">Currency Code</th>
@@ -2243,7 +2457,7 @@ export default function App() {
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-xs">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full min-w-[650px] text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-900 text-white text-[11px]">
                       <th className="p-3">Timestamp</th>
@@ -2293,7 +2507,7 @@ export default function App() {
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-xs">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full min-w-[620px] text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-900 text-white text-[11px]">
                       <th className="p-3">Date (G.C / E.C)</th>
@@ -2359,6 +2573,41 @@ export default function App() {
             © Ermi - All Rights Reserved
           </div>
         </footer>
+
+        {/* 4. MOBILE BOTTOM NAVIGATION (Thumb Zone for Phones) */}
+        <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-5 h-14 items-center no-print shadow-xl">
+          {[
+            { id: 'home', label: 'Grand', icon: BarChart3 },
+            { id: 'conv', label: 'Conv', icon: Vault },
+            { id: 'ihsan', label: 'Ihsan', icon: Moon },
+            { id: 'teller', label: 'Tellers', icon: Users },
+          ].map((item) => {
+            const Icon = item.icon;
+            const isActive = currentView === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => {
+                  setCurrentView(item.id as any);
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex flex-col items-center justify-center h-full min-h-[44px] text-[10px] font-bold transition-colors cursor-pointer ${
+                  isActive ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Icon className={`w-4 h-4 mb-0.5 ${isActive ? 'text-amber-400' : 'text-slate-400'}`} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+          <button
+            onClick={() => setMobileMenuOpen(true)}
+            className="flex flex-col items-center justify-center h-full min-h-[44px] text-[10px] font-bold text-slate-400 hover:text-amber-400 cursor-pointer"
+          >
+            <Menu className="w-4 h-4 mb-0.5 text-slate-400" />
+            <span>Menu</span>
+          </button>
+        </nav>
       </main>
 
       {/* MODALS */}

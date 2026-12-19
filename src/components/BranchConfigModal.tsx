@@ -156,6 +156,19 @@ export const BranchConfigModal: React.FC<BranchConfigModalProps> = ({
                   <p className="text-[10px] text-slate-500 font-normal">
                     Supports PNG, JPG, SVG, WebP with transparency (Max 2.5MB)
                   </p>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setFormData((prev) => ({
+                        ...prev,
+                        logoUrl: '/src/assets/images/siinqee_gold_emblem_1797709928640.jpg',
+                      }));
+                    }}
+                    className="mt-1 px-3 py-1 rounded bg-amber-50 hover:bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>✨ Use Official Siinqee Gold Emblem</span>
+                  </button>
                 </div>
               )}
             </div>

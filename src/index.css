@@ -17,32 +17,170 @@
   }
 }
 
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 15px rgba(217, 119, 6, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 30px rgba(217, 119, 6, 0.55), 0 0 40px rgba(4, 120, 87, 0.35);
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
 .animate-fadeIn {
   animation: fadeIn 0.35s ease-out forwards;
 }
 
+.animate-spin-slow {
+  animation: spinSlow 24s linear infinite;
+}
+
+.animate-spin-reverse {
+  animation: spinSlow 32s linear infinite reverse;
+}
+
+.animate-pulseGlow {
+  animation: pulseGlow 3s ease-in-out infinite;
+}
+
+@keyframes cyanGlow {
+  0%, 100% {
+    box-shadow: 0 0 15px rgba(0, 229, 255, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 30px rgba(0, 229, 255, 0.6), 0 0 45px rgba(6, 182, 212, 0.35);
+  }
+}
+
+@keyframes scanLaser {
+  0% {
+    top: 0%;
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    top: 100%;
+    opacity: 0.3;
+  }
+}
+
+.animate-cyanGlow {
+  animation: cyanGlow 3s ease-in-out infinite;
+}
+
+.animate-scanLaser {
+  animation: scanLaser 2.5s ease-in-out infinite alternate;
+}
+
+.animate-float {
+  animation: floatSlow 4s ease-in-out infinite;
+}
+
 @media print {
   @page {
-    margin: 12mm 10mm;
+    margin: 8mm 10mm 8mm 10mm;
     size: auto;
   }
 
-  body {
-    background: #ffffff !important;
-    color: #000000 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
+  @page landscape-page {
+    size: landscape;
+    margin: 8mm 10mm 8mm 10mm;
   }
 
+  .print-landscape {
+    page: landscape-page;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 10.5pt !important;
+    line-height: 1.35 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Universal print suppression of UI controls */
   .no-print,
   aside,
-  header,
-  footer,
+  header.no-print,
+  footer.no-print,
   button,
   .btn,
   #app-sidebar,
-  .pwa-prompt {
+  .pwa-prompt,
+  input[type="file"] {
     display: none !important;
+  }
+
+  /* PRINT ISOLATION: When a modal is open, completely suppress the background dashboard */
+  body:has(.printable-modal-backdrop) main,
+  body:has(.printable-modal-backdrop) aside,
+  body:has(.printable-modal-backdrop) footer {
+    display: none !important;
+  }
+
+  /* Expand modal into pristine full-bleed document */
+  .printable-modal-backdrop {
+    position: static !important;
+    inset: auto !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    width: 100% !important;
+    height: auto !important;
+    display: block !important;
+  }
+
+  .printable-modal-card {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .printable-document {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+    width: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
+    page-break-inside: auto;
   }
 
   main {
@@ -51,8 +189,10 @@
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
+    height: auto !important;
   }
 
+  /* CS-4, Grand Sheet, Handover, and Reports print container adjustments */
   #daily-teller-report-sheet,
   #cash-handover-sheet,
   #cs4-vault-sheet,
@@ -64,16 +204,59 @@
     width: 100% !important;
     max-width: 100% !important;
     overflow: visible !important;
-    page-break-inside: avoid;
   }
 
+  /* Banking Table Print Typography & Grid Lines */
   table {
-    page-break-inside: auto;
+    border-collapse: collapse !important;
+    width: 100% !important;
+    page-break-inside: auto !important;
+  }
+
+  thead {
+    display: table-header-group !important;
+  }
+
+  tfoot {
+    display: table-footer-group !important;
   }
 
   tr {
-    page-break-inside: avoid;
-    page-break-after: auto;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  th, td {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Prevent awkward page break splits in summary or signature blocks */
+  .avoid-break {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  /* High contrast borders for photocopy & scanned archival */
+  .print-border-solid {
+    border-color: #0f172a !important;
+  }
+
+  /* Force background colors on header pills & badges */
+  .print-bg-tint {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Inputs render as pristine plain text in print/PDF */
+  input {
+    border: none !important;
+    background: transparent !important;
+    color: #0f172a !important;
+    font-weight: bold !important;
+    box-shadow: none !important;
+    outline: none !important;
   }
 }
+
 
