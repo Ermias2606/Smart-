@@ -28,6 +28,7 @@ import { DiscrepancyMemoModal } from './components/DiscrepancyMemoModal';
 import { EvacuationOrderModal } from './components/EvacuationOrderModal';
 import { UnfitScheduleModal } from './components/UnfitScheduleModal';
 import { LoginLandingModal } from './components/LoginLandingModal';
+import { GrandGLReconciliation } from './components/GrandGLReconciliation';
 
 // Icons
 import {
@@ -1045,7 +1046,23 @@ export default function App() {
       `"(=) GL Expected Closing Balance",${glClosingBalance}`,
       `"Physical Vault Count (Verified)",${grandVaultTotalETB}`,
       `"Variance (Over/Short)",${glDiscrepancyVariance}`,
-      `"Pending Unreturned Till Cash",${pendingTillCash}`
+      `"Pending Unreturned Till Cash",${pendingTillCash}`,
+      `"Core Banking GL Statement Balance",${currentDayData.gl?.coreBankingGLBalance ?? ''}`,
+      `"GL Status","${currentDayData.gl?.status || 'PENDING'}"`,
+      `"GL Reconciled By","${currentDayData.gl?.reconciledBy || ''}"`,
+      `"GL Approved By","${currentDayData.gl?.managerApprovedBy || ''}"`,
+      `"GL Notes","${(currentDayData.gl?.notes || '').replace(/"/g, '""')}"`,
+      ...((currentDayData.gl?.vouchers && currentDayData.gl.vouchers.length > 0)
+        ? [
+            '',
+            '"ITEMIZED MANUAL GL VOUCHERS"',
+            '"Ref No","Type","Vault","Description","Amount (ETB)","Created By","Created At"',
+            ...currentDayData.gl.vouchers.map(
+              (v) =>
+                `"${v.refNo}","${v.type}","${v.vault}","${v.description.replace(/"/g, '""')}",${v.amount},"${v.createdBy}","${v.createdAt}"`
+            ),
+          ]
+        : []),
     ];
 
     const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -1134,11 +1151,15 @@ export default function App() {
           config={config}
           currentDate={currentDate}
           currentOperator={currentOperator}
-          onEnter={(role, name) => {
+          onEnter={(role, name, remember = true) => {
             setCurrentOperator({ role, name });
             setShowLanding(false);
             try {
-              localStorage.setItem('siinqee_active_operator', JSON.stringify({ role, name }));
+              if (remember) {
+                localStorage.setItem('siinqee_active_operator', JSON.stringify({ role, name }));
+              } else {
+                localStorage.removeItem('siinqee_active_operator');
+              }
             } catch {}
           }}
         />
@@ -1606,125 +1627,30 @@ export default function App() {
                   </table>
                 </div>
 
-                {/* GL Reconciliation Box */}
-                <div className="avoid-break grid grid-cols-1 md:grid-cols-2 gap-8 pt-6 border-t-2 border-slate-900 mt-6">
-                  <div className="flex flex-col justify-between space-y-6 py-2">
-                    <div className="space-y-1.5 border border-slate-200 rounded-lg p-3 bg-slate-50/70">
-                      <h5 className="text-xs font-black uppercase text-slate-900 tracking-wider">
-                        Joint Custody Certification &amp; GL Declaration
-                      </h5>
-                      <p className="text-[11px] text-slate-600 leading-normal">
-                        We, the undersigned dual vault custodians, hereby certify that the physical cash count was conducted in presence of both parties, accurately reconciled with core banking GL balances, and certified free of unrecorded variances.
-                      </p>
-                    </div>
-
-                    <div className="space-y-6 pt-2">
-                      <div className="text-center">
-                        <div className="border-t border-slate-900 pt-1 font-bold text-xs">{config.managerName}</div>
-                        <div className="text-[10px] text-slate-500 uppercase">Branch Manager / Operations Supervisor</div>
-                      </div>
-                      <div className="text-center">
-                        <div className="border-t border-slate-900 pt-1 font-bold text-xs">{config.scsoName || config.cashierName}</div>
-                        <div className="text-[10px] text-slate-500 uppercase">SCSO-CASH / Chief Vault Custodian</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="border-2 border-slate-900 rounded-xl p-4 bg-amber-50/30 text-xs shadow-2xs">
-                    <h4 className="font-bold text-slate-900 uppercase text-center border-b border-slate-300 pb-2 mb-3">
-                      General Ledger (GL) Cash Reconciliation
-                    </h4>
-                    <div className="space-y-2">
-                      <div className="flex justify-between font-bold">
-                        <span>Previous Opening Balance:</span>
-                        <span className="font-mono">{formatETB(prevOpeningConsolidated)} ETB</span>
-                      </div>
-                      <div className="flex justify-between text-emerald-800 font-bold">
-                        <span>(+) Teller Cash Deposits (Customer In):</span>
-                        <span className="font-mono">+{formatETB(tellerTotalDeposits)} ETB</span>
-                      </div>
-                      <div className="flex justify-between text-red-800 font-bold">
-                        <span>(-) Teller Cash Withdrawals (Customer Out):</span>
-                        <span className="font-mono">-{formatETB(tellerTotalWithdrawals)} ETB</span>
-                      </div>
-                      <div className="flex justify-between text-[11px] text-slate-500 pb-1 border-b border-slate-200">
-                        <span>Net Teller Cash Flow:</span>
-                        <span className="font-mono">{netTellerCashFlow >= 0 ? `+${formatETB(netTellerCashFlow)}` : formatETB(netTellerCashFlow)} ETB</span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-emerald-800 font-bold">(+) Addl. Debit Manual Vouchers:</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={currentDayData.gl?.debit || ''}
-                          disabled={currentDayData.locked}
-                          onChange={(e) => {
-                            const val = num(e.target.value);
-                            setDb((prev) => {
-                              const day = deepClone(prev[currentDate]);
-                              day.gl.debit = val;
-                              return { ...prev, [currentDate]: day };
-                            });
-                          }}
-                          placeholder="0.00"
-                          className="w-28 px-2 py-1 text-right border border-slate-300 rounded font-mono font-bold"
-                        />
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-red-800 font-bold">(-) Addl. Credit Manual Vouchers:</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={currentDayData.gl?.credit || ''}
-                          disabled={currentDayData.locked}
-                          onChange={(e) => {
-                            const val = num(e.target.value);
-                            setDb((prev) => {
-                              const day = deepClone(prev[currentDate]);
-                              day.gl.credit = val;
-                              return { ...prev, [currentDate]: day };
-                            });
-                          }}
-                          placeholder="0.00"
-                          className="w-28 px-2 py-1 text-right border border-slate-300 rounded font-mono font-bold"
-                        />
-                      </div>
-                      <div className="flex justify-between font-black text-slate-900 pt-2 border-t border-slate-900">
-                        <span>= GL Expected Closing Balance:</span>
-                        <span className="font-mono">{formatETB(glClosingBalance)} ETB</span>
-                      </div>
-                      <div className="flex justify-between font-bold text-slate-800 bg-slate-100 p-1.5 rounded">
-                        <span>Physical Vault Count (Verified):</span>
-                        <span className="font-mono">{formatETB(grandVaultTotalETB)} ETB</span>
-                      </div>
-                      <div className={`flex justify-between items-center p-2 rounded border font-black ${
-                        Math.abs(glDiscrepancyVariance) > 0.01
-                          ? 'bg-red-100 border-red-300 text-red-900'
-                          : 'bg-emerald-100 border-emerald-300 text-emerald-900'
-                      }`}>
-                        <span>Variance (Discrepancy):</span>
-                        <span className="font-mono text-sm">
-                          {glDiscrepancyVariance > 0 ? `+${formatETB(glDiscrepancyVariance)} (OVER)` : glDiscrepancyVariance < 0 ? `${formatETB(glDiscrepancyVariance)} (SHORT)` : '0.00 ✓ BALANCED'}
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-[10px] text-slate-500 pt-1">
-                        <span>Info — Pending Unreturned Till Cash:</span>
-                        <span className="font-mono font-bold">{formatETB(pendingTillCash)} ETB</span>
-                      </div>
-                      {Math.abs(glDiscrepancyVariance) > 0.01 && (
-                        <button
-                          onClick={() => setShowDiscrepancyModal(true)}
-                          className="w-full mt-2 py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 shadow no-print"
-                        >
-                          <AlertTriangle className="w-3.5 h-3.5" />
-                          <span>Generate Cash Over/Short Slip</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                {/* Grand Multi-Vault GL Reconciliation */}
+                <GrandGLReconciliation
+                  config={config}
+                  currentDate={currentDate}
+                  currentOperator={currentOperator}
+                  locked={currentDayData.locked}
+                  gl={currentDayData.gl || { debit: 0, credit: 0 }}
+                  convSynced={convSynced}
+                  ihsanSynced={ihsanSynced}
+                  vaultMeta={currentDayData.vaultMeta}
+                  tellers={currentDayData.tellers || []}
+                  onUpdateGL={(updater, auditAction, oldVal, newVal) => {
+                    setDb((prev) => {
+                      const day = deepClone(prev[currentDate]);
+                      day.gl = updater(day.gl || { debit: 0, credit: 0 });
+                      return { ...prev, [currentDate]: day };
+                    });
+                    if (auditAction) {
+                      addAuditLog('GRAND_GL_RECON', auditAction, oldVal ?? 0, newVal ?? 0);
+                    }
+                  }}
+                  onOpenDiscrepancyMemo={() => setShowDiscrepancyModal(true)}
+                  onVerifyVault={verifyAndSyncVaultToGrand}
+                />
 
                 {/* Printable Document Footer Notice */}
                 <div className="avoid-break mt-6 pt-3 border-t border-slate-300 flex justify-between items-center text-[10px] text-slate-500 font-medium">
@@ -2743,6 +2669,10 @@ export default function App() {
           glClosing={glClosingBalance}
           physCount={grandVaultTotalETB}
           variance={glDiscrepancyVariance}
+          coreBankingGLBalance={currentDayData.gl?.coreBankingGLBalance ?? null}
+          pendingTillCash={pendingTillCash}
+          vouchers={currentDayData.gl?.vouchers || []}
+          notes={currentDayData.gl?.notes || ''}
           onClose={() => setShowDiscrepancyModal(false)}
         />
       )}

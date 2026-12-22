@@ -76,10 +76,36 @@ export interface FXRate {
   rate: number;
 }
 
+export interface GLVoucherEntry {
+  id: string;
+  refNo: string;
+  type: 'DEBIT' | 'CREDIT';
+  vault: 'conv' | 'ihsan' | 'consolidated';
+  description: string;
+  amount: number;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface GLReconciliationData {
+  debit: number;
+  credit: number;
+  vouchers?: GLVoucherEntry[];
+  coreBankingGLBalance?: number | null;
+  convGLAccountCode?: string;
+  ihsanGLAccountCode?: string;
+  status?: 'PENDING' | 'BALANCED' | 'INVESTIGATING' | 'APPROVED';
+  notes?: string;
+  reconciledAt?: string;
+  reconciledBy?: string;
+  managerApprovedAt?: string;
+  managerApprovedBy?: string;
+}
+
 export interface DayData {
   locked: boolean;
   authorizedBy: string;
-  gl: { debit: number; credit: number };
+  gl: GLReconciliationData;
   conv: VaultData;
   ihsan: VaultData;
   vaultMeta: {

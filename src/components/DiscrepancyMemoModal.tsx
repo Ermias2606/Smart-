@@ -1,5 +1,5 @@
 import React from 'react';
-import { BranchConfig } from '../types';
+import { BranchConfig, GLVoucherEntry } from '../types';
 import { formatETB } from '../utils/formatters';
 import { gregorianToEthiopian } from '../utils/ethiopianDate';
 import { Printer, X, AlertTriangle } from 'lucide-react';
@@ -15,6 +15,10 @@ interface DiscrepancyMemoModalProps {
   glClosing: number;
   physCount: number;
   variance: number;
+  coreBankingGLBalance?: number | null;
+  pendingTillCash?: number;
+  vouchers?: GLVoucherEntry[];
+  notes?: string;
   onClose: () => void;
 }
 
@@ -29,6 +33,10 @@ export const DiscrepancyMemoModal: React.FC<DiscrepancyMemoModalProps> = ({
   glClosing,
   physCount,
   variance,
+  coreBankingGLBalance,
+  pendingTillCash = 0,
+  vouchers = [],
+  notes = '',
   onClose,
 }) => {
   const ethDate = gregorianToEthiopian(date);
@@ -127,10 +135,59 @@ export const DiscrepancyMemoModal: React.FC<DiscrepancyMemoModalProps> = ({
               </tr>
               <tr className={`font-black ${isShortage ? 'bg-red-100 text-red-950' : 'bg-blue-100 text-blue-950'}`}>
                 <td className="p-2.5 text-xs uppercase">Total Reconciled Discrepancy (Physical Count - GL Closing)</td>
-                <td className="p-2.5 text-right font-mono text-sm">{variance > 0 ? `+${formatETB(variance)}` : formatETB(variance)} ETB</td>
+                <td className="p-2.5 text-right font-mono text-sm tabular-nums">{variance > 0 ? `+${formatETB(variance)}` : formatETB(variance)} ETB</td>
               </tr>
+              {coreBankingGLBalance !== undefined && coreBankingGLBalance !== null && (
+                <tr className="border-t border-slate-300 bg-slate-50">
+                  <td className="p-2 font-semibold text-slate-700">Core Banking GL Statement Balance (Cross-Check)</td>
+                  <td className="p-2 text-right font-mono font-bold tabular-nums text-slate-900">{formatETB(coreBankingGLBalance)} ETB</td>
+                </tr>
+              )}
+              {Math.abs(pendingTillCash) > 0.01 && (
+                <tr className="border-t border-slate-300 bg-amber-50/60">
+                  <td className="p-2 font-semibold text-amber-900">Memo: Pending / Unreturned Teller Till Cash</td>
+                  <td className="p-2 text-right font-mono font-bold tabular-nums text-amber-900">{formatETB(pendingTillCash)} ETB</td>
+                </tr>
+              )}
             </tbody>
           </table>
+
+          {vouchers.length > 0 && (
+            <div className="mb-5 avoid-break">
+              <div className="font-bold text-slate-900 text-[11px] uppercase mb-1.5">Supporting Manual GL Vouchers ({vouchers.length})</div>
+              <table className="w-full border-collapse border border-slate-300 text-[10.5px]">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700">
+                    <th className="p-1.5 text-left border border-slate-300">Ref</th>
+                    <th className="p-1.5 text-left border border-slate-300">Type</th>
+                    <th className="p-1.5 text-left border border-slate-300">Vault</th>
+                    <th className="p-1.5 text-left border border-slate-300">Description</th>
+                    <th className="p-1.5 text-right border border-slate-300">Amount (ETB)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {vouchers.map((v) => (
+                    <tr key={v.id}>
+                      <td className="p-1.5 font-mono border border-slate-300">{v.refNo}</td>
+                      <td className="p-1.5 border border-slate-300">{v.type}</td>
+                      <td className="p-1.5 border border-slate-300 capitalize">{v.vault}</td>
+                      <td className="p-1.5 border border-slate-300">{v.description}</td>
+                      <td className="p-1.5 text-right font-mono tabular-nums font-bold border border-slate-300">
+                        {v.type === 'DEBIT' ? '+' : '-'}{formatETB(v.amount)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {notes && (
+            <div className="mb-5 p-3 rounded border border-slate-300 bg-slate-50 text-[11px] avoid-break">
+              <div className="font-bold text-slate-900 mb-0.5">Investigation Notes &amp; Remarks</div>
+              <p className="text-slate-700 whitespace-pre-wrap">{notes}</p>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-8 pt-6 border-t-2 border-slate-900 text-center text-xs avoid-break">
             <div>
